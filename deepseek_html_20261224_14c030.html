@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Учёт работы на заводе</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, 'Segoe UI', Roboto, sans-serif;
+    background: #1a1d24; color: #e8eaed;
+    padding: 16px; max-width: 900px; margin: 0 auto;
+  }
+  h1 { font-size: 22px; margin-bottom: 16px; text-align: center; }
+  .card {
+    background: #252a34; border-radius: 14px; padding: 16px;
+    margin-bottom: 16px; box-shadow: 0 4px 12px rgba(0,0,0,.3);
+  }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; }
+  .row > * { flex: 1; min-width: 140px; }
+  label { display: block; font-size: 13px; color: #9aa4b2; margin-bottom: 4px; }
+  input, select {
+    width: 100%; padding: 10px; border-radius: 10px;
+    border: 1px solid #3a4150; background: #1a1d24;
+    color: #e8eaed; font-size: 15px;
+  }
+  input:focus, select:focus { outline: none; border-color: #4a9eff; }
+  button {
+    padding: 10px 16px; border-radius: 10px; border: none;
+    background: #4a9eff; color: #fff; font-size: 15px;
+    font-weight: 600; cursor: pointer; transition: .15s;
+  }
+  button:hover { background: #3a8eef; }
+  button.danger { background: #e05252; }
+  button.danger:hover { background: #c94141; }
+  button.ghost { background: #3a4150; }
+  button.ghost:hover { background: #4a5262; }
+
+  .cal-header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 12px;
+  }
+  .cal-header button { padding: 6px 14px; font-size: 18px; }
+  .cal-title { font-size: 18px; font-weight: 600; }
+  .cal-grid {
+    display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px;
+  }
+  .cal-dow {
+    text-align: center; font-size: 12px; color: #9aa4b2; padding: 4px 0;
+  }
+  .cal-day {
+    aspect-ratio: 1; border-radius: 10px; background: #1a1d24;
+    display: flex; flex-direction: column; align-items: center;
+    justify-content: center; cursor: pointer; position: relative;
+    font-size: 14px; border: 2px solid transparent; transition: .15s;
+  }
+  .cal-day:hover { border-color: #4a9eff; }
+  .cal-day.empty { background: transparent; cursor: default; }
+  .cal-day.today { border-color: #4a9eff; }
+  .cal-day.worked { background: #2b5a2b; }
+  .cal-day.holiday { background: #5a2b2b; }
+  .cal-day.side { background: #5a4a2b; }
+  .cal-day.side-holiday { background: linear-gradient(135deg, #5a2b2b 50%, #5a4a2b 50%); }
+  .cal-day .holiday-star {
+    position: absolute; top: 2px; right: 4px; font-size: 10px;
+  }
+  .cal-day .side-mark {
+    position: absolute; top: 2px; left: 4px; font-size: 10px;
+  }
+  .cal-day .cnt { font-size: 10px; color: #8fe08f; font-weight: 600; }
+  .cal-day.selected { border-color: #ffb84a; }
+
+  .stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .stat { background: #1a1d24; border-radius: 10px; padding: 12px; }
+  .stat .v { font-size: 20px; font-weight: 700; color: #4a9eff; }
+  .stat .v.money { color: #6ee06e; }
+  .stat .l { font-size: 12px; color: #9aa4b2; margin-top: 2px; }
+
+  .entry {
+    background: #1a1d24; border-radius: 10px; padding: 10px 12px;
+    margin-top: 8px; display: flex; justify-content: space-between;
+    align-items: center; font-size: 14px;
+  }
+  .entry small { color: #9aa4b2; display: block; }
+  .hint { font-size: 12px; color: #9aa4b2; margin-top: 6px; }
+
+  .check-row {
+    display: flex; align-items: center; gap: 8px;
+    margin-top: 12px; cursor: pointer; user-select: none;
+  }
+  .check-row input[type="checkbox"] {
+    width: 20px; height: 20px; cursor: pointer; flex: none;
+  }
+  .check-row span { font-size: 14px; }
+
+  .extra-box {
+    margin-top: 10px; padding: 10px; background: #1a1d24;
+    border-radius: 10px; display: flex; align-items: center; gap: 10px;
+  }
+  .extra-box.hidden { display: none; }
+  .extra-box label { margin: 0; flex: none; }
+  .extra-box input { flex: 1; }
+
+  .toast {
+    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+    background: #2b5a2b; color: #fff; padding: 10px 20px;
+    border-radius: 10px; opacity: 0; transition: .3s; pointer-events: none;
+    z-index: 99;
+  }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+
+<h1>🏭 Учёт работы на заводе</h1>
+
+<!-- Форма записи -->
+<div class="card">
+  <div class="row">
+    <div>
+      <label>Дата</label>
+      <input type="date" id="date">
+    </div>
+    <div>
+      <label>Изделий сделано (шт)</label>
+      <input type="number" id="products" min="0" placeholder="0">
+    </div>
+  </div>
+  <div class="row" style="margin-top:10px;">
+    <div>
+      <label>Начало смены</label>
+      <input type="time" id="start">
+    </div>
+    <div>
+      <label>Конец смены</label>
+      <input type="time" id="end">
+    </div>
+  </div>
+  <div class="row" style="margin-top:10px;">
+    <div>
+      <label>Бригада, чел.</label>
+      <input type="number" id="brigade" min="1" placeholder="1" value="1">
+    </div>
+    <div>
+      <label>Расценка за 100 шт (₽)</label>
+      <input type="number" id="rate" min="0" placeholder="например 500">
+    </div>
+  </div>
+
+  <label class="check-row">
+    <input type="checkbox" id="isHoliday" onchange="toggleHoliday()">
+    <span>🎉 Праздничный день (повышенная оплата)</span>
+  </label>
+
+  <div class="extra-box hidden" id="holidayCoefBox">
+    <label>Коэффициент</label>
+    <input type="number" id="holidayCoef" min="1" step="0.5" value="2">
+  </div>
+
+  <label class="check-row">
+    <input type="checkbox" id="isSide" onchange="toggleSide()">
+    <span>➕ Подработка (дополнительная смена)</span>
+  </label>
+
+  <div class="extra-box hidden" id="sideAmountBox">
+    <label>Сумма подработки, ₽</label>
+    <input type="number" id="sideAmount" min="0" placeholder="например 1500">
+  </div>
+
+  <div class="hint">
+    💡 Зарплата за день = (изделия / 100) × расценка ÷ бригада × коэффициент + сумма подработки
+  </div>
+  <div class="row" style="margin-top:12px;">
+    <button onclick="saveDay()">💾 Сохранить день</button>
+    <button class="danger" onclick="deleteDay()">🗑 Удалить</button>
+  </div>
+</div>
+
+<!-- Календарь -->
+<div class="card">
+  <div class="cal-header">
+    <button class="ghost" onclick="changeMonth(-1)">‹</button>
+    <div class="cal-title" id="calTitle"></div>
+    <button class="ghost" onclick="changeMonth(1)">›</button>
+  </div>
+  <div class="cal-grid" id="calDow"></div>
+  <div class="cal-grid" id="calGrid" style="margin-top:6px;"></div>
+</div>
+
+<!-- Статистика за месяц -->
+<div class="card">
+  <h2 style="font-size:16px;margin-bottom:12px;">📊 Итоги месяца</h2>
+  <div class="stats">
+    <div class="stat"><div class="v" id="stDays">0</div><div class="l">Отработано дней</div></div>
+    <div class="stat"><div class="v" id="stProducts">0</div><div class="l">Всего изделий</div></div>
+    <div class="stat"><div class="v" id="stHours">0</div><div class="l">Всего часов</div></div>
+    <div class="stat"><div class="v" id="stAvg">0</div><div class="l">Изделий в день</div></div>
+  </div>
+  <div class="stats" style="margin-top:10px;">
+    <div class="stat">
+      <div class="v money" id="stSalary">0 ₽</div>
+      <div class="l">Твоя зарплата за месяц</div>
+    </div>
+    <div class="stat">
+      <div class="v" id="stTotal">0 ₽</div>
+      <div class="l">Выработка бригад всего</div>
+    </div>
+  </div>
+  <div class="stats" style="margin-top:10px;">
+    <div class="stat">
+      <div class="v" style="color:#ff8a8a;" id="stHolidays">0</div>
+      <div class="l">Праздничных смен</div>
+    </div>
+    <div class="stat">
+      <div class="v" style="color:#ffb84a;" id="stHolidayPay">0 ₽</div>
+      <div class="l">Доплата за праздники</div>
+    </div>
+  </div>
+  <div class="stats" style="margin-top:10px;">
+    <div class="stat">
+      <div class="v" style="color:#ffd27a;" id="stSideDays">0</div>
+      <div class="l">Смен-подработок</div>
+    </div>
+    <div class="stat">
+      <div class="v" style="color:#ffd27a;" id="stSidePay">0 ₽</div>
+      <div class="l">Сумма подработок</div>
+    </div>
+  </div>
+</div>
+
+<!-- Детали выбранного дня -->
+<div class="card">
+  <h2 style="font-size:16px;margin-bottom:8px;">📅 Детали дня</h2>
+  <div id="dayDetails" style="color:#9aa4b2;font-size:14px;">Выберите день в календаре</div>
+</div>
+
+<div class="toast" id="toast">Сохранено</div>
+
+<script>
+const STORAGE_KEY = 'factory_work_data_v5';
+let data = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+let currentMonth = new Date();
+let selectedDate = new Date();
+
+const MONTHS = ['Январь','Февраль','Март','Апрель','Май','Июнь',
+                'Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+const DOW = ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
+
+function fmtDate(d) {
+  return d.getFullYear() + '-' +
+    String(d.getMonth()+1).padStart(2,'0') + '-' +
+    String(d.getDate()).padStart(2,'0');
+}
+
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 1500);
+}
+
+function toggleHoliday() {
+  const isHol = document.getElementById('isHoliday').checked;
+  document.getElementById('holidayCoefBox').classList.toggle('hidden', !isHol);
+}
+
+function toggleSide() {
+  const isSide = document.getElementById('isSide').checked;
+  document.getElementById('sideAmountBox').classList.toggle('hidden', !isSide);
+  if (isSide) document.getElementById('sideAmount').focus();
+}
+
+function coef(entry) {
+  if (entry.isHoliday) return entry.holidayCoef || 2;
+  return 1;
+}
+
+// Сдельная часть за день (для одного человека)
+function dayPieceSalary(entry) {
+  const products = entry.products || 0;
+  const rate = entry.rate || 0;
+  const brigade = entry.brigade || 1;
+  return (products / 100) * rate / brigade * coef(entry);
+}
+
+// Сумма подработки
+function daySideAmount(entry) {
+  return entry.isSide ? (entry.sideAmount || 0) : 0;
+}
+
+// Итоговая зарплата за день
+function daySalary(entry) {
+  return dayPieceSalary(entry) + daySideAmount(entry);
+}
+
+function dayTotal(entry) {
+  return ((entry.products || 0) / 100) * (entry.rate || 0) * coef(entry);
+}
+
+function dayHolidayExtra(entry) {
+  if (!entry.isHoliday) return 0;
+  const base = ((entry.products || 0) / 100) * (entry.rate || 0) / (entry.brigade || 1);
+  return base * (coef(entry) - 1);
+}
+
+function saveDay() {
+  const date = document.getElementById('date').value;
+  if (!date) return toast('Укажите дату');
+  const products = parseInt(document.getElementById('products').value) || 0;
+  const start = document.getElementById('start').value;
+  const end = document.getElementById('end').value;
+  const brigade = parseInt(document.getElementById('brigade').value) || 1;
+  const rate = parseFloat(document.getElementById('rate').value) || 0;
+  const isHoliday = document.getElementById('isHoliday').checked;
+  const holidayCoef = parseFloat(document.getElementById('holidayCoef').value) || 2;
+  const isSide = document.getElementById('isSide').checked;
+  const sideAmount = isSide ? (parseFloat(document.getElementById('sideAmount').value) || 0) : 0;
+
+  let hours = 0;
+  if (start && end) {
+    const [sh, sm] = start.split(':').map(Number);
+    const [eh, em] = end.split(':').map(Number);
+    let mins = (eh*60+em) - (sh*60+sm);
+    if (mins < 0) mins += 24*60;
+    hours = +(mins / 60).toFixed(2);
+  }
+
+  data[date] = { products, start, end, hours, brigade, rate, isHoliday, holidayCoef, isSide, sideAmount };
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  toast('День сохранён');
+  render();
+  showDayDetails(date);
+}
+
+function deleteDay() {
+  const date = document.getElementById('date').value;
+  if (!date || !data[date]) return toast('Нет записи');
+  if (!confirm('Удалить запись за ' + date + '?')) return;
+  delete data[date];
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  toast('Удалено');
+  render();
+  document.getElementById('dayDetails').textContent = 'Выберите день в календаре';
+}
+
+function changeMonth(delta) {
+  currentMonth.setMonth(currentMonth.getMonth() + delta);
+  render();
+}
+
+function render() {
+  document.getElementById('calTitle').textContent =
+    MONTHS[currentMonth.getMonth()] + ' ' + currentMonth.getFullYear();
+
+  const dowEl = document.getElementById('calDow');
+  dowEl.innerHTML = DOW.map(d => `<div class="cal-dow">${d}</div>`).join('');
+
+  const grid = document.getElementById('calGrid');
+  grid.innerHTML = '';
+  const year = currentMonth.getFullYear();
+  const month = currentMonth.getMonth();
+  const firstDay = new Date(year, month, 1);
+  let startOffset = firstDay.getDay() - 1;
+  if (startOffset < 0) startOffset = 6;
+
+  for (let i = 0; i < startOffset; i++) {
+    grid.innerHTML += '<div class="cal-day empty"></div>';
+  }
+
+  const daysInMonth = new Date(year, month+1, 0).getDate();
+  const todayStr = fmtDate(new Date());
+
+  for (let d = 1; d <= daysInMonth; d++) {
+    const dateStr = `${year}-${String(month+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    const entry = data[dateStr];
+    const isToday = dateStr === todayStr;
+    const isSel = dateStr === fmtDate(selectedDate);
+    let cls = 'cal-day';
+    if (isToday) cls += ' today';
+    if (entry && (entry.products > 0 || entry.hours > 0 || entry.sideAmount > 0)) {
+      if (entry.isHoliday && entry.isSide) cls += ' side-holiday';
+      else if (entry.isHoliday) cls += ' holiday';
+      else if (entry.isSide) cls += ' side';
+      else cls += ' worked';
+    }
+    if (isSel) cls += ' selected';
+
+    let cntHtml = '';
+    if (entry && entry.products > 0) cntHtml = `<div class="cnt">${entry.products}</div>`;
+    else if (entry && entry.hours > 0) cntHtml = `<div class="cnt">${entry.hours}ч</div>`;
+
+    const star = (entry && entry.isHoliday) ? '<div class="holiday-star">🎉</div>' : '';
+    const sideMark = (entry && entry.isSide) ? '<div class="side-mark">➕</div>' : '';
+
+    grid.innerHTML += `<div class="${cls}" onclick="selectDay('${dateStr}')">
+      ${star}${sideMark}<div>${d}</div>${cntHtml}</div>`;
+  }
+
+  let totalDays = 0, totalProducts = 0, totalHours = 0;
+  let totalSalary = 0, totalBrigade = 0;
+  let holidays = 0, holidayPay = 0;
+  let sideDays = 0, sidePay = 0;
+  for (let d = 1; d <= daysInMonth; d++) {
+    const dateStr = `${year}-${String(month+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    const e = data[dateStr];
+    if (e && (e.products > 0 || e.hours > 0 || e.sideAmount > 0)) {
+      totalDays++;
+      totalProducts += e.products || 0;
+      totalHours += e.hours || 0;
+      totalSalary += daySalary(e);
+      totalBrigade += dayTotal(e);
+      if (e.isHoliday) {
+        holidays++;
+        holidayPay += dayHolidayExtra(e);
+      }
+      if (e.isSide) {
+        sideDays++;
+        sidePay += daySideAmount(e);
+      }
+    }
+  }
+  document.getElementById('stDays').textContent = totalDays;
+  document.getElementById('stProducts').textContent = totalProducts;
+  document.getElementById('stHours').textContent = totalHours.toFixed(1);
+  document.getElementById('stAvg').textContent =
+    totalDays ? Math.round(totalProducts / totalDays) : 0;
+  document.getElementById('stSalary').textContent =
+    Math.round(totalSalary).toLocaleString('ru-RU') + ' ₽';
+  document.getElementById('stTotal').textContent =
+    Math.round(totalBrigade).toLocaleString('ru-RU') + ' ₽';
+  document.getElementById('stHolidays').textContent = holidays;
+  document.getElementById('stHolidayPay').textContent =
+    Math.round(holidayPay).toLocaleString('ru-RU') + ' ₽';
+  document.getElementById('stSideDays').textContent = sideDays;
+  document.getElementById('stSidePay').textContent =
+    Math.round(sidePay).toLocaleString('ru-RU') + ' ₽';
+}
+
+function selectDay(dateStr) {
+  selectedDate = new Date(dateStr + 'T00:00:00');
+  document.getElementById('date').value = dateStr;
+  const entry = data[dateStr] || { products: 0, start: '', end: '', hours: 0, brigade: 1, rate: 0, isHoliday: false, holidayCoef: 2, isSide: false, sideAmount: 0 };
+  document.getElementById('products').value = entry.products || '';
+  document.getElementById('start').value = entry.start || '';
+  document.getElementById('end').value = entry.end || '';
+  document.getElementById('brigade').value = entry.brigade || 1;
+  document.getElementById('rate').value = entry.rate || '';
+  document.getElementById('isHoliday').checked = !!entry.isHoliday;
+  document.getElementById('holidayCoef').value = entry.holidayCoef || 2;
+  document.getElementById('isSide').checked = !!entry.isSide;
+  document.getElementById('sideAmount').value = entry.sideAmount || '';
+  toggleHoliday();
+  toggleSide();
+  showDayDetails(dateStr);
+  render();
+}
+
+function showDayDetails(dateStr) {
+  const box = document.getElementById('dayDetails');
+  const entry = data[dateStr];
+  if (!entry) {
+    box.textContent = 'За этот день записей нет';
+    return;
+  }
+  const salary = daySalary(entry);
+  const total = dayTotal(entry);
+  const piece = dayPieceSalary(entry);
+  const side = daySideAmount(entry);
+  const holidayInfo = entry.isHoliday
+    ? `<small style="color:#ff8a8a;">🎉 Праздничный день, коэффициент ×${entry.holidayCoef || 2}</small>`
+    : '';
+  const sideInfo = entry.isSide
+    ? `<small style="color:#ffd27a;">➕ Подработка: ${Math.round(side).toLocaleString('ru-RU')} ₽</small>`
+    : '';
+  box.innerHTML = `
+    <div class="entry">
+      <div>
+        <b>${entry.products || 0} изделий</b>
+        <small>${entry.start || '—'} – ${entry.end || '—'} • ${entry.hours || 0} ч</small>
+        <small>Бригада: ${entry.brigade || 1} чел. • Расценка: ${entry.rate || 0} ₽/100шт</small>
+        <small>Сдельно: ${Math.round(piece).toLocaleString('ru-RU')} ₽</small>
+        ${holidayInfo}
+        ${sideInfo}
+      </div>
+      <div style="text-align:right;">
+        <b style="color:#6ee06e;">${Math.round(salary).toLocaleString('ru-RU')} ₽</b>
+        <small>тебе за день</small>
+        <small>бригаде: ${Math.round(total).toLocaleString('ru-RU')} ₽</small>
+      </div>
+    </div>`;
+}
+
+// Инициализация
+document.getElementById('date').value = fmtDate(new Date());
+render();
+selectDay(fmtDate(new Date()));
+</script>
+</body>
+</html>
